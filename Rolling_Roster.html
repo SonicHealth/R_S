@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Rolling Roster</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #ffffff;
+      margin: 0;
+      padding: 0;
+    }
+    header {
+      background-color: #004b8d;
+      color: #ffffff;
+      padding: 1rem;
+      text-align: center;
+    }
+    .container {
+      padding: 1rem;
+      max-width: 900px;
+      margin: auto;
+    }
+    h2 {
+      color: #004b8d;
+    }
+    .roster, .unavailable, .logs, .admin-panel, .login {
+      margin-top: 1.5rem;
+      padding: 1rem;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .staff {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.5rem;
+      border-bottom: 1px solid #eee;
+    }
+    .staff:last-child {
+      border-bottom: none;
+    }
+    .staff input {
+      margin-right: 0.5rem;
+    }
+    .buttons {
+      display: flex;
+      gap: 0.5rem;
+      margin-left: auto;
+    }
+    .btn {
+      padding: 0.3rem 0.6rem;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      color: #fff;
+      font-size: 0.9rem;
+    }
+    .btn-roll { background-color: #004b8d; }
+    .btn-unavail { background-color: #e31837; }
+    .btn-remove { background-color: #666; }
+    .btn-admin { background-color: #004b8d; margin-top: 1rem; }
+    .btn:hover { opacity: 0.85; }
+    .logs ul {
+      list-style-type: none;
+      padding: 0;
+    }
+    .logs li {
+      background: #f9f9f9;
+      margin: 0.3rem 0;
+      padding: 0.5rem;
+      border-radius: 4px;
+      border-left: 4px solid #004b8d;
+      font-size: 0.9rem;
+    }
+    .hidden { display: none; }
+    .login input {
+      display: block;
+      margin: 0.5rem 0;
+      padding: 0.4rem;
+      width: 100%;
+      max-width: 300px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Rolling Roster</h1>
+  </header>
+
+  <div class="container">
+
+    <!-- Login Panel -->
+    <section id="loginSection" class="login">
+      <h2>Login</h2>
+      <input type="text" id="username" placeholder="Username">
+      <input type="password" id="password" placeholder="Password">
+      <button class="btn btn-roll" onclick="login()">Login</button>
+      <p id="loginMessage" style="color:red;"></p>
+    </section>
+
+    <!-- Main App -->
+    <section id="mainApp" class="hidden">
+      <button class="btn btn-unavail" onclick="logout()">Logout</button>
+      <h2 id="welcome"></h2>
+
+      <section class="roster">
+        <h2>Available Staff</h2>
+        <div id="rosterList"></div>
+      </section>
+
+      <section class="unavailable">
+        <h2>Unavailable Staff</h2>
+        <div id="unavailList"></div>
+      </section>
+
+      <section class="logs">
+        <h2>Logs</h2>
+        <ul id="logList"></ul>
+      </section>
+
+      <button id="adminToggle" class="btn btn-admin hidden" onclick="toggleAdminPanel()">Admin Panel</button>
+
+      <section id="adminPanel" class="admin-panel hidden">
+        <h2>Admin Panel</h2>
+        <h3>Add Staff</h3>
+        <input type="text" id="newStaffName" placeholder="New staff name">
+        <button class="btn btn-roll" onclick="addStaff()">Add</button>
+      </section>
+    </section>
+  </div>
+
+  <script>
+    let users = JSON.parse(localStorage.getItem("users")) || {
+      "user": { password: "password", role: "admin" },
+      "Employee 1": { password: "password", role: "viewer" },
+      "Employee 2": { password: "password", role: "viewer" },
+      "Employee 3": { password: "password", role: "viewer" },
+      "Employee 4": { password: "password", role: "viewer" },
+      "Employee 5": { password: "password", role: "viewer" }
+    };
+
+    let staff = JSON.parse(localStorage.getItem("staff")) || [
+      { name: "Employee 1", available: true, notes: "" },
+      { name: "Employee 2", available: true, notes: "" },
+      { name: "Employee 3", available: true, notes: "" },
+      { name: "Employee 4", available: true, notes: "" },
+      { name: "Employee 5", available: true, notes: "" }
+    ];
+
+    let logs = JSON.parse(localStorage.getItem("logs")) || [];
+    let currentUser = null;
+
+    function saveData() {
+      localStorage.setItem("users", JSON.stringify(users));
+      localStorage.setItem("staff", JSON.stringify(staff));
+      localStorage.setItem("logs", JSON.stringify(logs));
+    }
+
+    function login() {
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value.trim();
+      const msg = document.getElementById("loginMessage");
+
+      if (users[username] && users[username].password === password) {
+        currentUser = { name: username, role: users[username].role };
+        document.getElementById("loginSection").classList.add("hidden");
+        document.getElementById("mainApp").classList.remove("hidden");
+        document.getElementById("welcome").textContent = `Welcome, ${currentUser.name}`;
+        if (currentUser.role === "admin") {
+          document.getElementById("adminToggle").classList.remove("hidden");
+        }
+        renderRoster();
+        renderLogs();
+      } else {
+        msg.textContent = "Invalid username or password.";
+      }
+    }
+
+    function logout() {
+      currentUser = null;
+      document.getElementById("loginSection").classList.remove("hidden");
+      document.getElementById("mainApp").classList.add("hidden");
+      document.getElementById("username").value = "";
+      document.getElementById("password").value = "";
+      document.getElementById("loginMessage").textContent = "";
+    }
+
+    function renderRoster() {
+      const rosterDiv = document.getElementById("rosterList");
+      const unavailDiv = document.getElementById("unavailList");
+      rosterDiv.innerHTML = "";
+      unavailDiv.innerHTML = "";
+
+      staff.forEach((member, index) => {
+        const staffDiv = document.createElement("div");
+        staffDiv.className = "staff";
+
+        const info = document.createElement("span");
+        info.textContent = member.name;
+
+        const noteInput = document.createElement("input");
+        noteInput.type = "text";
+        noteInput.value = member.notes;
+        noteInput.placeholder = "Notes / Ticket #";
+        noteInput.onchange = (e) => member.notes = e.target.value;
+        if (currentUser.role !== "admin") {
+          noteInput.disabled = true;
+        }
+
+        const btns = document.createElement("div");
+        btns.className = "buttons";
+
+        if (currentUser.role === "admin") {
+          const rollBtn = document.createElement("button");
+          rollBtn.textContent = "Roll";
+          rollBtn.className = "btn btn-roll";
+          rollBtn.onclick = () => rollStaff(index);
+
+          const unavailBtn = document.createElement("button");
+          unavailBtn.textContent = member.available ? "Make Unavailable" : "Make Available";
+          unavailBtn.className = "btn btn-unavail";
+          unavailBtn.onclick = () => toggleAvailability(index);
+
+          const removeBtn = document.createElement("button");
+          removeBtn.textContent = "Remove";
+          removeBtn.className = "btn btn-remove";
+          removeBtn.onclick = () => removeStaff(index);
+
+          btns.appendChild(rollBtn);
+          btns.appendChild(unavailBtn);
+          btns.appendChild(removeBtn);
+        }
+
+        staffDiv.appendChild(info);
+        staffDiv.appendChild(noteInput);
+        staffDiv.appendChild(btns);
+
+        if (member.available) {
+          rosterDiv.appendChild(staffDiv);
+        } else {
+          unavailDiv.appendChild(staffDiv);
+        }
+      });
+    }
+
+    function rollStaff(index) {
+      const member = staff.splice(index, 1)[0];
+      const note = member.notes;
+      member.notes = ""; // clear note after roll
+      staff.push(member);
+      const timestamp = new Date().toLocaleString();
+      logs.unshift(`${timestamp} - Rolled: ${member.name} with note "${note}" by ${currentUser.name}`);
+      saveData();
+      renderRoster();
+      renderLogs();
+    }
+
+    function toggleAvailability(index) {
+      staff[index].available = !staff[index].available;
+      saveData();
+      renderRoster();
+    }
+
+    function removeStaff(index) {
+      if (confirm(`Remove ${staff[index].name}?`)) {
+        staff.splice(index, 1);
+        saveData();
+        renderRoster();
+      }
+    }
+
+    function addStaff() {
+      const name = document.getElementById("newStaffName").value.trim();
+      if (name && !users[name]) {
+        staff.push({ name, available: true, notes: "" });
+        users[name] = { password: "password", role: "viewer" };
+        document.getElementById("newStaffName").value = "";
+        saveData();
+        renderRoster();
+      } else {
+        alert("Invalid or duplicate name.");
+      }
+    }
+
+    function renderLogs() {
+      const logList = document.getElementById("logList");
+      logList.innerHTML = "";
+      logs.forEach(log => {
+        const li = document.createElement("li");
+        li.textContent = log;
+        logList.appendChild(li);
+      });
+    }
+
+    function toggleAdminPanel() {
+      const panel = document.getElementById("adminPanel");
+      panel.classList.toggle("hidden");
+    }
+  </script>
+</body>
+</html>
